@@ -2,7 +2,7 @@
 
 An AI-powered startup idea generator built with React, TypeScript, and Tailwind CSS. This application helps entrepreneurs and developers discover innovative Web3 and tech startup ideas through intelligent analysis of market trends and emerging technologies.
 
-## 🚀 Features
+##  Features
 
 - **AI-Powered Idea Generation**: Generate unique startup ideas with detailed analysis
 - **Dark/Light Mode**: Toggle between dark and light themes
@@ -12,7 +12,7 @@ An AI-powered startup idea generator built with React, TypeScript, and Tailwind 
 - **Interactive Cards**: Expandable idea cards with detailed information
 - **Modern UI**: Beautiful gradient designs and smooth animations
 
-## 🛠️ Tech Stack
+## Tech Stack
 
 - **Frontend**: React 18 with TypeScript
 - **Styling**: Tailwind CSS
@@ -20,7 +20,7 @@ An AI-powered startup idea generator built with React, TypeScript, and Tailwind 
 - **Build Tool**: Vite
 - **Package Manager**: npm
 
-## 📁 Project Structure
+##  Project Structure
 
 ```
 Web3Idea Generator/
@@ -38,7 +38,7 @@ Web3Idea Generator/
 └── README.md                       # Project documentation
 ```
 
-## 🚀 Getting Started
+##  Getting Started
 
 ### Prerequisites
 
