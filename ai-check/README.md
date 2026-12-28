@@ -11,17 +11,24 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. The local leaderboard empties when you stop the server. `npm test` runs the tests.
+Open http://localhost:3000. This runs Cloudflare's own runtime and a local database on your computer. `npm test` runs the tests.
 
 ## Put it online
 
-Built for Netlify's free plan, which has monthly usage limits. Link the repository to a Netlify project and set its base directory to `ai-check`. Scores are kept in Netlify Blobs, which needs no setup or keys.
+Runs on Cloudflare's free plan, as a Worker with a D1 database. In the Cloudflare dashboard, create a Worker by importing this repository, then set:
+
+- Project name: `am-i-using-ai-right` (must match `name` in `wrangler.jsonc`)
+- Root directory: `ai-check`
+- Build command: empty
+- Deploy command: `npx wrangler deploy`
+
+The first deploy creates the database, and the first visit creates its tables. There are no keys to set. After that, every push to the production branch goes live.
 
 ## How it works
 
 - `public/questions.js`: every question, answer, tip and scoring rule. Edit this to change the quiz. Write options best, partly right, wrong, wrong; the page shuffles them.
 - `public/app.js`: the page.
-- `netlify/board.mjs`: the leaderboard. The server works out each score from the answers.
+- `src/worker.js`: the leaderboard. The server works out each score from the answers.
 - `npm run preview:single`: packs the page into one `preview.html`, without a leaderboard.
 
 Scoring: the best answer earns 1 point, a partly right one 0.4. How often someone uses AI, and for what, shapes their next steps but not their score.
@@ -34,4 +41,4 @@ Stored: a score, a time and a scrambled browser ID. A name and job are stored on
 
 - Clearing browser data allows another "first" try, so the leaderboard is for fun, not proof.
 - Names are checked for links and length, not for rude words.
-- Each finished check reads the list of all scores. That is fine for thousands of people; move to a database beyond that.
+- The rate limit is per Cloudflare location, so it slows down abuse and doesn't fully stop it.

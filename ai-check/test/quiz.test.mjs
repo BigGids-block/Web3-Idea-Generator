@@ -1,13 +1,22 @@
-import test from 'node:test';
+import test, { after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { ROLES, SKILLS, USES, quizFor, score } from '../public/questions.js';
-import { handle, cleanName } from '../netlify/board.mjs';
-import { memoryStore } from '../scripts/memory-store.mjs';
+import { getPlatformProxy } from 'wrangler';
+import worker, { cleanName } from '../src/worker.js';
+
+// A real D1 database, running locally and emptied before each test.
+const { env, dispose } = await getPlatformProxy({ persist: false });
+const open = { ...env, LIMIT: { limit: async () => ({ success: true }) } };
+after(dispose);
+beforeEach(async () => {
+  await worker.fetch(new Request('http://x/api/board'), open); // creates the tables
+  await env.DB.batch(['players', 'tally'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+});
 
 const all = (n) => Array(12).fill(n);
-const call = async (store, action, body) => {
-  const r = await handle(new Request('http://x/api/' + action, body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }), store);
+const call = async (action, body) => {
+  const r = await worker.fetch(new Request('http://x/api/' + action, body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }), open);
   return { status: r.status, ...(await r.json()) };
 };
 
@@ -36,41 +45,43 @@ test('scoring', () => {
 });
 
 test('ranks people, and counts only the first try', async () => {
-  const store = memoryStore();
   const [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];
-  await call(store, 'submit', { id: a, role: 'student', answers: all(0) });
-  await call(store, 'submit', { id: b, role: 'other', answers: all(2) });
-  const mid = await call(store, 'submit', { id: c, role: 'health', answers: all(1), score: 100 });
+  await call('submit', { id: a, role: 'student', answers: all(0) });
+  await call('submit', { id: b, role: 'other', answers: all(2) });
+  const mid = await call('submit', { id: c, role: 'health', answers: all(1), score: 100 });
   assert.deepEqual([mid.score, mid.rank, mid.total, mid.below, mid.counted], [40, 2, 3, 1, true]);
-  const again = await call(store, 'submit', { id: c, role: 'health', answers: all(0) });
+  const again = await call('submit', { id: c, role: 'health', answers: all(0) });
   assert.deepEqual([again.score, again.total, again.counted], [40, 3, false]);
 });
 
 test('two sends at once count once', async () => {
-  const store = memoryStore();
   const body = { id: randomUUID(), role: 'other', answers: all(0) };
-  await Promise.all([call(store, 'submit', body), call(store, 'submit', body)]);
-  assert.equal((await call(store, 'submit', body)).total, 1);
+  await Promise.all([call('submit', body), call('submit', body)]);
+  const { total, rank, below } = await call('submit', body);
+  assert.deepEqual([total, rank, below], [1, 1, 0]);
+});
+
+test('too many tries are turned away', async () => {
+  const shut = { ...env, LIMIT: { limit: async () => ({ success: false }) } };
+  assert.equal((await worker.fetch(new Request('http://x/api/board'), shut)).status, 429);
 });
 
 test('names are opt-in, removable, sorted, and never expose ids', async () => {
-  const store = memoryStore();
   const [a, b] = [randomUUID(), randomUUID()];
-  await call(store, 'submit', { id: a, role: 'other', answers: all(1) });
-  await call(store, 'submit', { id: b, role: 'other', answers: all(0) });
-  assert.deepEqual((await call(store, 'board')).top, []);
-  await call(store, 'name', { id: a, role: 'other', name: ' Ada ' });
-  const { top } = await call(store, 'name', { id: b, role: 'student', name: 'Bo' });
+  await call('submit', { id: a, role: 'other', answers: all(1) });
+  await call('submit', { id: b, role: 'other', answers: all(0) });
+  assert.deepEqual((await call('board')).top, []);
+  await call('name', { id: a, role: 'other', name: ' Ada ' });
+  const { top } = await call('name', { id: b, role: 'student', name: 'Bo' });
   assert.deepEqual(top, [{ name: 'Bo', role: 'student', score: 100 }, { name: 'Ada', role: 'other', score: 40 }]);
-  assert.equal((await call(store, 'name', { id: b, role: 'student', name: null })).top.length, 1);
+  assert.equal((await call('name', { id: b, role: 'student', name: null })).top.length, 1);
 });
 
 test('bad input is refused', async () => {
-  const store = memoryStore();
   const id = randomUUID();
-  assert.equal((await call(store, 'submit', { id: 'x', role: 'other', answers: all(0) })).status, 400);
-  assert.equal((await call(store, 'submit', null)).status, 400);
-  assert.equal((await call(store, 'name', { id, role: 'other', name: 'Ada' })).status, 404);
-  assert.equal((await call(store, 'nope')).status, 404);
+  assert.equal((await call('submit', { id: 'x', role: 'other', answers: all(0) })).status, 400);
+  assert.equal((await call('submit', null)).status, 400);
+  assert.equal((await call('name', { id, role: 'other', name: 'Ada' })).status, 404);
+  assert.equal((await call('nope')).status, 404);
   for (const n of ['', '  ', 'x'.repeat(25), 'buy at foo.com', 'a@b']) assert.throws(() => cleanName(n), RangeError);
 });
