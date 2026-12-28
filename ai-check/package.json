@@ -1,0 +1,14 @@
+{
+  "name": "ai-check",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 3000",
+    "deploy": "wrangler deploy",
+    "test": "node --test test/*.test.mjs",
+    "preview:single": "node scripts/single-file.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}
